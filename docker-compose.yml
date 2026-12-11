@@ -11,6 +11,17 @@ services:
     volumes:
       - catalog_data:/data
 
+  catalog_2:
+    build:
+      context: .
+      dockerfile: catalog_server/Dockerfile
+    ports:
+      - "5003:5001"
+    environment:
+      CATALOG_DB_PATH: /data/catalog.db
+    volumes:
+      - catalog_2_data:/data
+
   order:
     build:
       context: .
@@ -24,6 +35,20 @@ services:
       - order_data:/data
     depends_on:
       - catalog
+
+  order_2:
+    build:
+      context: .
+      dockerfile: order_server/Dockerfile
+    ports:
+      - "5004:5002"
+    environment:
+      CATALOG_SERVER_URL: http://catalog_2:5001
+      ORDER_DB_PATH: /data/orders.db
+    volumes:
+      - order_2_data:/data
+    depends_on:
+      - catalog_2
 
   frontend:
     build:
@@ -40,4 +65,6 @@ services:
 
 volumes:
   catalog_data:
+  catalog_2_data:
   order_data:
+  order_2_data:
