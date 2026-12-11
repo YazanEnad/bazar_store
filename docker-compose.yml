@@ -8,6 +8,8 @@ services:
       - "5001:5001"
     environment:
       CATALOG_DB_PATH: /data/catalog.db
+      CATALOG_REPLICA_URL: http://catalog_2:5001
+      CATALOG_REPLICATION_TOKEN: "${CATALOG_REPLICATION_TOKEN:?Set CATALOG_REPLICATION_TOKEN in .env or in your shell}"
     volumes:
       - catalog_data:/data
 
@@ -19,6 +21,8 @@ services:
       - "5003:5001"
     environment:
       CATALOG_DB_PATH: /data/catalog.db
+      CATALOG_PRIMARY_URL: http://catalog:5001
+      CATALOG_REPLICATION_TOKEN: "${CATALOG_REPLICATION_TOKEN:?Set CATALOG_REPLICATION_TOKEN in .env or in your shell}"
     volumes:
       - catalog_2_data:/data
 
