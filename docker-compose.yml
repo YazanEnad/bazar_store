@@ -57,10 +57,11 @@ services:
     ports:
       - "5000:5000"
     environment:
-      CATALOG_SERVER_URL: http://catalog:5001
+      CATALOG_SERVER_URLS: "http://catalog:5001,http://catalog_2:5001"
       ORDER_SERVER_URL: http://order:5002
     depends_on:
       - catalog
+      - catalog_2
       - order
 
 volumes:
