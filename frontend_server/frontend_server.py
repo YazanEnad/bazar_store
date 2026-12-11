@@ -1,4 +1,5 @@
 from flask import Flask, jsonify, request
+from itertools import cycle
 import requests
 import os
 
@@ -10,6 +11,14 @@ CATALOG_SERVER_URL = os.getenv(
     "CATALOG_SERVER_URL",
     "http://127.0.0.1:5001"
 ).rstrip("/")
+
+catalog_urls = [
+    url.strip().rstrip("/")
+    for url in os.getenv("CATALOG_SERVER_URLS", "").split(",")
+    if url.strip()
+]
+# Search and info share the same round-robin order.
+catalog_servers = cycle(catalog_urls or [CATALOG_SERVER_URL])
 
 ORDER_SERVER_URL = os.getenv(
     "ORDER_SERVER_URL",
@@ -53,7 +62,7 @@ def forward_request(method, url, **kwargs):
 def search_books(topic):
     return forward_request(
         "GET",
-        f"{CATALOG_SERVER_URL}/search/{topic}"
+        f"{next(catalog_servers)}/search/{topic}"
     )
 
 
@@ -61,7 +70,7 @@ def search_books(topic):
 def get_book_info(item_id):
     return forward_request(
         "GET",
-        f"{CATALOG_SERVER_URL}/info/{item_id}"
+        f"{next(catalog_servers)}/info/{item_id}"
     )
 
 
