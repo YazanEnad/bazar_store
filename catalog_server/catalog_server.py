@@ -29,34 +29,39 @@ def get_db_connection():
 
 
 def init_db():
-    if not os.path.exists(DB_FILE):
-        with get_db_connection() as conn:
-            cursor = conn.cursor()
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS books (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                price REAL NOT NULL,
+                quantity INTEGER NOT NULL
+            )
+        """)
+
+        initial_books = [
+            ("How to get a good grade in DOS in 40 minutes a day",
+             "distributed systems", 40.0, 10),
+            ("RPCs for Noobs", "distributed systems", 50.0, 5),
+            ("Xen and the Art of Surviving Undergraduate School",
+             "undergraduate school", 30.0, 8),
+            ("Cooking for the Impatient Undergrad",
+             "undergraduate school", 25.0, 12),
+            ("How to finish Project 3 on time", "distributed systems", 35.0, 10),
+            ("Why theory classes are so hard.", "undergraduate school", 30.0, 8),
+            ("Spring in the Pioneer Valley", "undergraduate school", 25.0, 12)
+        ]
+
+        # Add missing books without changing the price or stock of existing books.
+        for title, topic, price, quantity in initial_books:
             cursor.execute("""
-                CREATE TABLE books (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    topic TEXT NOT NULL,
-                    price REAL NOT NULL,
-                    quantity INTEGER NOT NULL
-                )
-            """)
-
-            initial_books = [
-                ("How to get a good grade in DOS in 40 minutes a day",
-                 "distributed systems", 40.0, 10),
-                ("RPCs for Noobs", "distributed systems", 50.0, 5),
-                ("Xen and the Art of Surviving Undergraduate School",
-                 "undergraduate school", 30.0, 8),
-                ("Cooking for the Impatient Undergrad",
-                 "undergraduate school", 25.0, 12)
-            ]
-
-            cursor.executemany("""
                 INSERT INTO books (title, topic, price, quantity)
-                VALUES (?, ?, ?, ?)
-            """, initial_books)
+                SELECT ?, ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM books WHERE title = ?)
+            """, (title, topic, price, quantity, title))
 
 @app.route('/search/<path:topic>', methods=['GET'])
 def search_books(topic):
