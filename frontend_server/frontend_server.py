@@ -12,18 +12,24 @@ CATALOG_SERVER_URL = os.getenv(
     "http://127.0.0.1:5001"
 ).rstrip("/")
 
-catalog_urls = [
-    url.strip().rstrip("/")
-    for url in os.getenv("CATALOG_SERVER_URLS", "").split(",")
-    if url.strip()
-]
-# Search and info share the same round-robin order.
-catalog_servers = cycle(catalog_urls or [CATALOG_SERVER_URL])
-
 ORDER_SERVER_URL = os.getenv(
     "ORDER_SERVER_URL",
     "http://127.0.0.1:5002"
 ).rstrip("/")
+
+
+def round_robin_urls(env_var, default_url):
+    urls = [
+        url.strip().rstrip("/")
+        for url in os.getenv(env_var, "").split(",")
+        if url.strip()
+    ]
+    return cycle(urls or [default_url])
+
+
+# Search and info share a rotation. Purchases have their own.
+catalog_servers = round_robin_urls("CATALOG_SERVER_URLS", CATALOG_SERVER_URL)
+order_servers = round_robin_urls("ORDER_SERVER_URLS", ORDER_SERVER_URL)
 
 
 def forward_request(method, url, **kwargs):
@@ -80,7 +86,7 @@ def place_order():
 
     return forward_request(
         "POST",
-        f"{ORDER_SERVER_URL}/order",
+        f"{next(order_servers)}/order",
         json=data
     )
 
