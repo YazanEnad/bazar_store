@@ -31,6 +31,9 @@ def round_robin_urls(env_var, default_url):
 catalog_servers = round_robin_urls("CATALOG_SERVER_URLS", CATALOG_SERVER_URL)
 order_servers = round_robin_urls("ORDER_SERVER_URLS", ORDER_SERVER_URL)
 
+CACHE_ENABLED = os.getenv("CACHE_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+info_cache = {}
+
 
 def forward_request(method, url, **kwargs):
     """Forward a request and return the downstream response."""
@@ -74,10 +77,24 @@ def search_books(topic):
 
 @app.route('/info/<int:item_id>', methods=['GET'])
 def get_book_info(item_id):
-    return forward_request(
+    if CACHE_ENABLED:
+        cached_book = info_cache.get(item_id)
+        if cached_book is not None:
+            response = jsonify(cached_book)
+            response.headers["X-Cache"] = "HIT"
+            return response
+
+    response, status = forward_request(
         "GET",
         f"{next(catalog_servers)}/info/{item_id}"
     )
+
+    if CACHE_ENABLED:
+        if status == 200:
+            info_cache[item_id] = response.get_json()
+        response.headers["X-Cache"] = "MISS"
+
+    return response, status
 
 
 @app.route('/order', methods=['POST'])
