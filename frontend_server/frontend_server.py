@@ -1,4 +1,7 @@
 from flask import Flask, jsonify, request
+from itertools import cycle
+from threading import Lock
+import hmac
 import requests
 import os
 
@@ -15,6 +18,26 @@ ORDER_SERVER_URL = os.getenv(
     "ORDER_SERVER_URL",
     "http://127.0.0.1:5002"
 ).rstrip("/")
+
+
+def round_robin_urls(env_var, default_url):
+    urls = [
+        url.strip().rstrip("/")
+        for url in os.getenv(env_var, "").split(",")
+        if url.strip()
+    ]
+    return cycle(urls or [default_url])
+
+
+# Search and info share a rotation. Purchases have their own.
+catalog_servers = round_robin_urls("CATALOG_SERVER_URLS", CATALOG_SERVER_URL)
+order_servers = round_robin_urls("ORDER_SERVER_URLS", ORDER_SERVER_URL)
+
+CACHE_ENABLED = os.getenv("CACHE_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+CACHE_INVALIDATION_TOKEN = os.getenv("CACHE_INVALIDATION_TOKEN", "")
+info_cache = {}
+cache_updates = {}
+cache_lock = Lock()
 
 
 def forward_request(method, url, **kwargs):
@@ -53,16 +76,75 @@ def forward_request(method, url, **kwargs):
 def search_books(topic):
     return forward_request(
         "GET",
-        f"{CATALOG_SERVER_URL}/search/{topic}"
+        f"{next(catalog_servers)}/search/{topic}"
     )
+
+
+@app.route('/internal/cache/info/<int:item_id>/<action>', methods=['PUT'])
+def update_info_cache(item_id, action):
+    token = request.headers.get("X-Cache-Token", "")
+    if not CACHE_INVALIDATION_TOKEN or not hmac.compare_digest(
+        token.encode(), CACHE_INVALIDATION_TOKEN.encode()
+    ):
+        return jsonify({"error": "Cache update forbidden"}), 403
+
+    if action not in ("begin", "end"):
+        return jsonify({"error": "Unknown cache update action"}), 404
+
+    data = request.get_json(silent=True)
+    update_id = data.get("update_id") if isinstance(data, dict) else None
+    if type(update_id) is not int or update_id <= 0:
+        return jsonify({"error": "A positive update_id is required"}), 400
+
+    if not CACHE_ENABLED:
+        return "", 204
+
+    # Each book stores its latest update ID and whether that update is still active.
+    with cache_lock:
+        current_id, updating = cache_updates.get(item_id, (0, False))
+        if action == "begin":
+            if updating and current_id == update_id:
+                return "", 204
+            if updating or update_id <= current_id:
+                return jsonify({"error": "Conflicting cache update"}), 409
+            info_cache.pop(item_id, None)
+            cache_updates[item_id] = (update_id, True)
+        else:
+            if update_id > current_id:
+                return jsonify({"error": "Cache update has not started"}), 409
+            if update_id == current_id:
+                cache_updates[item_id] = (update_id, False)
+
+    return "", 204
 
 
 @app.route('/info/<int:item_id>', methods=['GET'])
 def get_book_info(item_id):
-    return forward_request(
+    if CACHE_ENABLED:
+        with cache_lock:
+            update_id, updating = cache_updates.get(item_id, (0, False))
+            cached_book = info_cache.get(item_id)
+        if updating:
+            return jsonify({"error": "Book is being updated"}), 503
+        if cached_book is not None:
+            response = jsonify(cached_book)
+            response.headers["X-Cache"] = "HIT"
+            return response
+
+    response, status = forward_request(
         "GET",
-        f"{CATALOG_SERVER_URL}/info/{item_id}"
+        f"{next(catalog_servers)}/info/{item_id}"
     )
+
+    if CACHE_ENABLED:
+        with cache_lock:
+            if cache_updates.get(item_id, (0, False)) != (update_id, False):
+                return jsonify({"error": "Book was updated during this read"}), 503
+            if status == 200:
+                info_cache[item_id] = response.get_json()
+        response.headers["X-Cache"] = "MISS"
+
+    return response, status
 
 
 @app.route('/order', methods=['POST'])
@@ -71,7 +153,7 @@ def place_order():
 
     return forward_request(
         "POST",
-        f"{ORDER_SERVER_URL}/order",
+        f"{next(order_servers)}/order",
         json=data
     )
 

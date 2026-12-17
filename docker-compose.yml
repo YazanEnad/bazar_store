@@ -8,8 +8,23 @@ services:
       - "5001:5001"
     environment:
       CATALOG_DB_PATH: /data/catalog.db
+      CATALOG_REPLICA_URL: http://catalog_2:5001
+      CATALOG_REPLICATION_TOKEN: "${CATALOG_REPLICATION_TOKEN:?Set CATALOG_REPLICATION_TOKEN in .env or in your shell}"
     volumes:
       - catalog_data:/data
+
+  catalog_2:
+    build:
+      context: .
+      dockerfile: catalog_server/Dockerfile
+    ports:
+      - "5003:5001"
+    environment:
+      CATALOG_DB_PATH: /data/catalog.db
+      CATALOG_PRIMARY_URL: http://catalog:5001
+      CATALOG_REPLICATION_TOKEN: "${CATALOG_REPLICATION_TOKEN:?Set CATALOG_REPLICATION_TOKEN in .env or in your shell}"
+    volumes:
+      - catalog_2_data:/data
 
   order:
     build:
@@ -20,10 +35,28 @@ services:
     environment:
       CATALOG_SERVER_URL: http://catalog:5001
       ORDER_DB_PATH: /data/orders.db
+      ORDER_REPLICA_URL: http://order_2:5002
+      ORDER_REPLICATION_TOKEN: "${ORDER_REPLICATION_TOKEN:?Set ORDER_REPLICATION_TOKEN in .env or in your shell}"
     volumes:
       - order_data:/data
     depends_on:
       - catalog
+
+  order_2:
+    build:
+      context: .
+      dockerfile: order_server/Dockerfile
+    ports:
+      - "5004:5002"
+    environment:
+      CATALOG_SERVER_URL: http://catalog_2:5001
+      ORDER_DB_PATH: /data/orders.db
+      ORDER_PRIMARY_URL: http://order:5002
+      ORDER_REPLICATION_TOKEN: "${ORDER_REPLICATION_TOKEN:?Set ORDER_REPLICATION_TOKEN in .env or in your shell}"
+    volumes:
+      - order_2_data:/data
+    depends_on:
+      - catalog_2
 
   frontend:
     build:
@@ -32,12 +65,16 @@ services:
     ports:
       - "5000:5000"
     environment:
-      CATALOG_SERVER_URL: http://catalog:5001
-      ORDER_SERVER_URL: http://order:5002
+      CATALOG_SERVER_URLS: "http://catalog:5001,http://catalog_2:5001"
+      ORDER_SERVER_URLS: "http://order:5002,http://order_2:5002"
     depends_on:
       - catalog
+      - catalog_2
       - order
+      - order_2
 
 volumes:
   catalog_data:
+  catalog_2_data:
   order_data:
+  order_2_data:
