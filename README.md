@@ -1,4 +1,3 @@
-@'
 # Bazar.com — Distributed Online Bookstore
 
 A distributed online bookstore built with Python, Flask, SQLite, Docker, and REST APIs.
@@ -46,3 +45,49 @@ Example format (replace the placeholder values with real random tokens):
 CATALOG_REPLICATION_TOKEN=REPLACE_WITH_64_HEX_CHARACTERS
 ORDER_REPLICATION_TOKEN=REPLACE_WITH_64_HEX_CHARACTERS
 CACHE_INVALIDATION_TOKEN=REPLACE_WITH_64_HEX_CHARACTERS
+```
+
+## Run the project
+
+Open PowerShell in the repository folder and run:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+Once the five services are up, open `http://localhost:5000/` or run these commands to try the API:
+
+```powershell
+Invoke-RestMethod 'http://localhost:5000/search/distributed%20systems'
+Invoke-RestMethod 'http://localhost:5000/info/1'
+
+$body = @{ item_id = 1; quantity = 1; purchase_key = [guid]::NewGuid().ToString('N') } | ConvertTo-Json
+Invoke-RestMethod 'http://localhost:5000/order' -Method Post -ContentType 'application/json' -Body $body
+```
+
+Each new purchase gets its own `purchase_key`. If you retry the same purchase, reuse its key.
+
+## Try the cache
+
+Run the following command twice after a successful purchase. The first response should show `MISS` and the updated quantity. The second should show `HIT` and the same quantity.
+
+```powershell
+curl.exe -i 'http://localhost:5000/info/1'
+```
+
+The cache is enabled in Docker Compose by default. To run the same test with the cache disabled, recreate the frontend with this temporary override:
+
+```powershell
+@'
+services:
+  frontend:
+    environment:
+      CACHE_ENABLED: 'false'
+'@ | docker compose -f docker-compose.yml -f - up -d frontend
+```
+
+To enable the cache again, run `docker compose up -d frontend`.
+To stop the services and keep the database volumes, run `docker compose down`.
+
+See [the design](docs/design.md) and [the experiment results](docs/experiments.md) for more details.
