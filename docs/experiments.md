@@ -49,6 +49,26 @@ Observed behavior:
 
 This confirms that the frontend cache was invalidated after a catalog update.
 
+### Invalidation cost and first cache miss
+
+We changed the price of book 1 on the same Docker Compose setup. We ran three
+warm-up updates, then measured 20 updates. Before each update, we checked that
+the book was cached. After each update, we timed the first `/info/1` request.
+It returned `MISS` with the new price. The next read returned `HIT`, and the
+second catalog replica reported the same price.
+
+| Measurement | Average (ms) | Min (ms) | Max (ms) |
+|---|---:|---:|---:|
+| Both `begin` calls combined | 8.21 | 6.87 | 10.12 |
+| `end` call | 3.74 | 3.13 | 4.95 |
+| Total cache invalidation | 11.95 | 10.23 | 13.80 |
+| First `MISS` after the update | 9.84 | 8.87 | 11.29 |
+
+The total invalidation time is the sum of the two `begin` calls and the `end`
+call from the catalog to the frontend for each update. It covers the cache
+notifications. The `MISS` time covers the first HTTP read through the frontend
+after the update finished.
+
 ## Experiment 4: Purchase idempotency and replication
 
 The same purchase request was submitted twice using:

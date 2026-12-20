@@ -1,0 +1,37 @@
+Lab 2 Docker test output
+
+Test 1: Purchase routing and replication
+Revision: dbbaae2
+Setup: Five Docker Compose services with fresh SQLite volumes.
+We sent two orders for book 1 through the frontend, first for one copy
+and then for two copies.
+
+Purchase 1: HTTP 200, success
+Purchase 2: HTTP 200, success
+Successful POST /order calls: frontend=2, order=2, order_2=1
+Catalog stock: 10 -> 7 in both replicas
+Order databases: 2 matching records in each database, with matching order
+keys and quantities 1 and 2.
+
+The second order service forwarded its request to the primary. The total
+stock went down by exactly three copies.
+
+Test 2: Cache invalidation on the final implementation
+Revision: 2cbba15
+Setup: Five Docker Compose services with separate, fresh SQLite volumes.
+We warmed the cache for book 1, ordered two copies, and then changed the price.
+Each read below shows the cache status, quantity, and price.
+
+Initial MISS 10 40.0
+Initial HIT 10 40.0
+Purchase HTTP 200
+After purchase MISS 8 40.0
+After purchase HIT 8 40.0
+Both catalogs agree: 8 40
+Price update HTTP 200
+After price update MISS 8 44.5
+After price update HIT 8 44.5
+Both catalogs agree: 8 44.5
+
+The first read after each change returned the new value. The second read
+served the same value from the cache.
