@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazar Store | عرض المشروع</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f1e8; color: #202d26; font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 1050px; margin: auto; padding: 38px 22px 64px; }
+  header { background: #203d30; color: #fff9ec; padding: 26px 32px; border-radius: 18px; }
+  h1, h2, p { margin: 0 0 12px; }
+  h1 { font-size: clamp(30px, 5vw, 48px); }
+  h2 { font-size: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; margin-top: 18px; }
+  section { min-width: 0; background: #fffdf8; border: 1px solid #e1dacb; border-radius: 16px; padding: 22px; }
+  form, .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: end; }
+  label { display: grid; gap: 3px; }
+  input, select, button { font: inherit; border-radius: 8px; padding: 7px 11px; }
+  input, select { border: 1px solid #adb9ad; background: white; }
+  input[type=number] { width: 100px; }
+  button { background: #286044; color: white; border: 1px solid #286044; cursor: pointer; }
+  button.secondary { background: transparent; color: #285340; }
+  button:disabled { opacity: .55; cursor: wait; }
+  ul { padding: 0; list-style: none; }
+  #books button { width: 100%; margin-bottom: 6px; text-align: start; }
+  dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  dl div { background: #eef3ed; padding: 9px; border-radius: 8px; }
+  dd { margin: 0; font-weight: 700; }
+  .history { margin-top: 18px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: start; border-bottom: 1px solid #e1dacb; padding: 8px; }
+  code { direction: ltr; unicode-bidi: isolate; }
+  #status { min-height: 26px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } section { padding: 16px; } }
+</style>
+<main>
+  <header><h1><bdi>Bazar Store</bdi></h1><p>مكتبة موزّعة. ابحث عن كتاب، اقرأ تفاصيله مرتين لمشاهدة الكاش، وجرّب الشراء.</p></header>
+  <div class="grid">
+    <section>
+      <h2>البحث عن الكتب</h2>
+      <form id="search">
+        <label>التصنيف<select id="topic" dir="ltr"><option>distributed systems</option><option>undergraduate school</option></select></label>
+        <button>بحث</button>
+      </form>
+      <ul id="books"></ul>
+    </section>
+    <section>
+      <h2 id="book-title">تفاصيل الكتاب</h2>
+      <form id="info">
+        <label>رقم الكتاب<input id="item" type="number" min="1" required value="1"></label>
+        <button class="secondary">قراءة التفاصيل</button>
+      </form>
+      <dl><div><dt>المخزون</dt><dd id="stock">—</dd></div><div><dt>السعر</dt><dd id="price">—</dd></div><div><dt>الكاش</dt><dd id="cache" dir="ltr">—</dd></div></dl>
+      <form id="buy">
+        <label>الكمية<input id="quantity" type="number" min="1" required value="1"></label>
+        <button>شراء من بيئة الاختبار</button>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+  <section class="history">
+    <h2>آخر الطلبات من هاي الصفحة</h2>
+    <table><thead><tr><th>الطلب</th><th>HTTP</th><th>الكاش</th></tr></thead><tbody id="history"></tbody></table>
+  </section>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  let selectedBook = null;
+  let busy = false;
+
+  async function api(path, options = {}) {
+    const response = await fetch(path, { cache: 'no-store', ...options });
+    const cache = response.headers.get('X-Cache') || '—';
+    const row = el('history').insertRow(0);
+    for (const value of [`${options.method || 'GET'} ${path}`, response.status, cache]) {
+      const cell = row.insertCell();
+      cell.dir = 'ltr';
+      cell.textContent = value;
+    }
+    if (el('history').rows.length > 12) el('history').deleteRow(12);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    return { data, cache };
+  }
+
+  async function run(action) {
+    if (busy) return;
+    busy = true;
+    document.querySelectorAll('form button, input, select').forEach(field => field.disabled = true);
+    el('status').textContent = '';
+    try { await action(); }
+    catch (error) { el('status').textContent = error.message; }
+    finally {
+      busy = false;
+      document.querySelectorAll('form button, input, select').forEach(field => field.disabled = false);
+      el('buy').querySelector('button').disabled = selectedBook !== Number(el('item').value);
+    }
+  }
+
+  async function read(id) {
+    selectedBook = null;
+    el('book-title').textContent = 'تفاصيل الكتاب';
+    for (const field of ['stock', 'price', 'cache']) el(field).textContent = '—';
+    const { data, cache } = await api(`/info/${id}`);
+    selectedBook = id;
+    el('book-title').textContent = data.title;
+    el('stock').textContent = data.quantity;
+    el('price').textContent = Number(data.price).toFixed(2);
+    el('cache').textContent = cache;
+  }
+
+  el('search').onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const { data } = await api(`/search/${encodeURIComponent(el('topic').value)}`);
+      el('books').replaceChildren();
+      for (const book of data) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary';
+        button.textContent = `${book.id} · ${book.title}`;
+        button.onclick = () => run(async () => { el('item').value = book.id; await read(book.id); });
+        item.append(button);
+        el('books').append(item);
+      }
+    });
+  };
+  el('item').oninput = () => { el('buy').querySelector('button').disabled = true; };
+  el('info').onsubmit = event => {
+    event.preventDefault();
+    run(() => read(Number(el('item').value)));
+  };
+  el('buy').onsubmit = event => {
+    event.preventDefault();
+    if (selectedBook !== Number(el('item').value)) return;
+    run(async () => {
+      const id = selectedBook;
+      const quantity = Number(el('quantity').value);
+      const { data } = await api('/order', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_id: id, quantity, purchase_key: crypto.randomUUID() })
+      });
+      el('status').textContent = data.message || 'تم الشراء.';
+      await read(id);
+    });
+  };
+  el('buy').querySelector('button').disabled = true;
+</script>
+</html>
