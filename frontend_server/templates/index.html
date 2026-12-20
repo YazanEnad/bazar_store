@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bazar.com | Distributed Bookstore</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="brand"><span class="brand-icon">B</span> bazar<span>.com</span></div>
+            <div class="side-label">WORKSPACE</div>
+            <button class="nav active" data-page="store">▦ <span>Bookstore</span></button>
+            <button class="nav" data-page="dashboard">◫ <span>Overview</span></button>
+            <button class="nav" data-page="cache">◉ <span>Cache monitor</span></button>
+            <button class="nav" data-page="replication">⇄ <span>Replication</span></button>
+            <button class="nav" data-page="performance">⌁ <span>Performance lab</span></button>
+            <div class="sidebar-bottom">
+                <div class="status-dot"></div>
+                <div><strong>System operational</strong><small>Local environment</small></div>
+            </div>
+        </aside>
+
+        <main class="main">
+            <header class="topbar">
+                <div>
+                    <div class="eyebrow">DISTRIBUTED SYSTEMS PROJECT</div>
+                    <h1 id="page-title">Online bookstore</h1>
+                </div>
+                <div class="top-right">
+                    <span class="live"><i></i> LIVE MONITORING</span>
+                    <span class="avatar">B</span>
+                </div>
+            </header>
+
+            <section id="page-store" class="page active-page">
+                <div class="hero">
+                    <div>
+                        <div class="eyebrow light">DISCOVER YOUR NEXT READ</div>
+                        <h2>Knowledge, delivered.</h2>
+                        <p>Explore our collection of books on technology, university life and more.</p>
+                    </div>
+                    <div class="hero-art">▤</div>
+                </div>
+
+                <div class="section-heading">
+                    <div>
+                        <h2>Explore books</h2>
+                        <p>Browse the available catalog.</p>
+                    </div>
+                    <div class="search-box"><span>⌕</span><input id="search-input" placeholder="Search books..."></div>
+                </div>
+
+                <div class="filters">
+                    <button class="filter active" data-topic="all">All books</button>
+                    <button class="filter" data-topic="distributed systems">Distributed systems</button>
+                    <button class="filter" data-topic="undergraduate school">Undergraduate school</button>
+                </div>
+                <div id="book-grid" class="book-grid">
+                    <div class="loading">Loading books...</div>
+                </div>
+            </section>
+
+            <section id="page-dashboard" class="page">
+                <div class="section-heading">
+                    <div>
+                        <h2>System overview</h2>
+                        <p>Live statistics collected by the frontend gateway since its last restart.</p>
+                    </div>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card"><span>Cache hit ratio</span><strong id="dash-hit">0%</strong><small>Since
+                            gateway start</small></div>
+                    <div class="stat-card"><span>Cache entries</span><strong
+                            id="dash-entries">0</strong><small>Currently in memory</small></div>
+                    <div class="stat-card"><span>Info requests</span><strong id="dash-requests">0</strong><small>Total
+                            book info reads</small></div>
+                    <div class="stat-card"><span>Successful orders</span><strong
+                            id="dash-orders">0</strong><small>Gateway-observed successes</small></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h3>Service availability</h3>
+                            <p>TCP connectivity checks from the frontend container.</p>
+                        </div><button class="outline-btn" onclick="refreshMonitor()">Refresh</button>
+                    </div>
+                    <div id="service-list" class="service-list"></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h3>Recent activity</h3>
+                            <p>Latest events recorded by this gateway process.</p>
+                        </div>
+                    </div>
+                    <div id="event-list" class="event-list"></div>
+                </div>
+            </section>
+
+            <section id="page-cache" class="page">
+                <div class="section-heading">
+                    <div>
+                        <h2>Cache monitor</h2>
+                        <p>Monitor the frontend's in-memory book information cache.</p>
+                    </div><button class="danger-btn" onclick="clearCache()">Clear cache</button>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card"><span>Cache hits</span><strong id="cache-hits">0</strong><small>Served from
+                            memory</small></div>
+                    <div class="stat-card"><span>Cache misses</span><strong id="cache-misses">0</strong><small>Forwarded
+                            to catalog</small></div>
+                    <div class="stat-card"><span>Hit ratio</span><strong id="cache-ratio">0%</strong><small>Hits / (hits
+                            + misses)</small></div>
+                    <div class="stat-card"><span>Cached entries</span><strong
+                            id="cache-entries">0</strong><small>Current memory entries</small></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h3>Cache behavior</h3>
+                            <p>Gateway counters since the last restart.</p>
+                        </div>
+                    </div>
+                    <canvas id="cache-chart" height="110"></canvas>
+                </div>
+                <div class="note">Cache statistics are in-memory gateway counters. They reset when the frontend
+                    container restarts.</div>
+            </section>
+
+            <section id="page-replication" class="page">
+                <div class="section-heading">
+                    <div>
+                        <h2>Replication monitor</h2>
+                        <p>Check whether each primary and replica service is reachable.</p>
+                    </div><button class="outline-btn" onclick="refreshMonitor()">Refresh status</button>
+                </div>
+                <div class="note">Online status confirms TCP connectivity only. It does not prove that the databases
+                    contain identical records or that replication has zero lag.</div>
+                <div id="replica-list" class="replica-grid"></div>
+                <div class="panel">
+                    <h3>Replication architecture</h3>
+                    <div class="architecture">
+                        <div class="arch-node">Catalog primary<small>catalog:5001</small></div>
+                        <div class="arch-arrow">⟶</div>
+                        <div class="arch-node">Catalog replica<small>catalog_2:5001</small></div>
+                    </div>
+                    <div class="architecture">
+                        <div class="arch-node">Order primary<small>order:5002</small></div>
+                        <div class="arch-arrow">⟶</div>
+                        <div class="arch-node">Order replica<small>order_2:5002</small></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="page-performance" class="page">
+                <div class="section-heading">
+                    <div>
+                        <h2>Performance lab</h2>
+                        <p>Run real sequential book-information requests through the gateway.</p>
+                    </div>
+                </div>
+                <div class="panel benchmark-form">
+                    <div><label>Book ID</label><input type="number" id="bench-id" min="1" value="1"></div>
+                    <div><label>Iterations (1–50)</label><input type="number" id="bench-count" min="1" max="50"
+                            value="10"></div>
+                    <button class="primary-btn" id="run-benchmark" onclick="runBenchmark()">Run benchmark</button>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card"><span>Average latency</span><strong
+                            id="bench-avg">—</strong><small>Milliseconds</small></div>
+                    <div class="stat-card"><span>Minimum latency</span><strong
+                            id="bench-min">—</strong><small>Milliseconds</small></div>
+                    <div class="stat-card"><span>Maximum latency</span><strong
+                            id="bench-max">—</strong><small>Milliseconds</small></div>
+                    <div class="stat-card"><span>Errors</span><strong id="bench-errors">—</strong><small>Non-successful
+                            requests</small></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h3>Request latency</h3>
+                            <p>Measured response time for each iteration.</p>
+                        </div>
+                    </div><canvas id="benchmark-chart" height="120"></canvas>
+                </div>
+                <div class="note">This benchmark measures sequential requests from the frontend container to itself. It
+                    is not a concurrent load test or a controlled cache-disabled comparison.</div>
+            </section>
+
+            <footer>BAZAR.COM · DISTRIBUTED ONLINE BOOKSTORE · UNIVERSITY PROJECT</footer>
+        </main>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <div id="book-modal" class="modal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal()">×</button>
+            <div class="eyebrow">BOOK DETAILS</div>
+            <h2 id="modal-title">Book title</h2>
+            <div class="modal-meta" id="modal-meta"></div>
+            <label for="buy-quantity">Quantity</label>
+            <input id="buy-quantity" type="number" min="1" value="1">
+            <button id="buy-button" class="primary-btn full" onclick="buyBook()">Place order</button>
+            <p id="order-result" class="order-result"></p>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+
+</html>
