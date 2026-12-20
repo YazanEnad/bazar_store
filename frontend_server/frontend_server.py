@@ -1,5 +1,5 @@
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 from itertools import cycle
 from threading import Lock
 import hmac
@@ -7,6 +7,11 @@ import requests
 import os
 
 app = Flask(__name__)
+
+
+@app.route('/demo')
+def demo():
+    return render_template('demo.html')
 
 
 @app.route("/", methods=["GET"])
